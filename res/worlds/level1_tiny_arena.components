@@ -71287,7 +71287,13 @@
                             "name": "fail_on_timeout",
                             "variant_type": 0,
                             "variant_value": true
-                        },
+                        }
+                    ]
+                },
+                {
+                    "hash": 1052552307,
+                    "name": "mission_triggers",
+                    "properties": [
                         {
                             "id": 2603146703,
                             "name": "trigger_name",
