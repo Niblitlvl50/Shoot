@@ -22654,7 +22654,7 @@
                             "id": 1351918649,
                             "name": "world_state_key",
                             "variant_type": 6,
-                            "variant_value": "coal_delivered_east"
+                            "variant_value": "coal_delivered"
                         }
                     ]
                 }

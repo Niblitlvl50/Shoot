@@ -5,6 +5,6 @@
         "res/entities/monster_goblin.collection.entity"
     ],
     "global_missions": [
-        "res/entities/mission_1_tutorial.collection.entity"
+        "res/entities/mission_coal_delivery.collection.entity"
     ]
 }
