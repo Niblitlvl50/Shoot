@@ -42,6 +42,19 @@ Run a single GTest: append `--gtest_filter=TestSuiteName.TestName`.
 
 Outputs go to `bin/<Config>/` where `<Config>` is `Debug` or `Release` depending on the CMake build type. No separate install step is needed.
 
+**game_exe command line flags** (`src/Game/main.cpp`):
+- `-zone <name>` — start in this level, a name from `res/configs/level_config.json` (e.g. `level0_train_west`)
+- `-windowed` / `-fullscreen` — override the saved setting for this run only, it isn't saved back to the user config
+- `-mute` — silence all sound for this run
+- `-size <width> <height>`, `-position <x> <y>` — window size and position
+- `-config <file>` — game config, default `res/configs/game_config.json`
+- `-log-file <file>` — default `game_log.log`
+
+When launching the game to test a change, always pass `-windowed -mute`, so it doesn't take over the screen or play sound:
+```
+./bin/Debug/game_exe.exe -windowed -mute -zone level0_train_west -log-file <path>
+```
+
 ## Scripts
 
 All scripts are in `scripts/` and require Python 3.
