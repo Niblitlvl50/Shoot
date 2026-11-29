@@ -83,7 +83,7 @@ build/          CMake build tree (Visual Studio 2022 solution: shoot.sln)
 
 `mono::Engine` owns the main loop and runs one `mono::IZone` at a time by calling `Accept(IUpdater)` and `Accept(IRenderer)` each frame.
 
-**SystemContext** (`Mono1/src/SystemContext.h`) is the service locator for all game systems. Systems are registered with `CreateSystem<T>(args...)` and retrieved with `GetSystem<T>()`. Each frame, SystemContext calls `Update()` → `PostUpdate()` → `Sync()` on every registered system in creation order.
+**SystemContext** (`Mono1/src/SystemContext.h`) is the service locator for all game systems. Systems are registered with `CreateSystem<T>(args...)` and retrieved with `GetSystem<T>()`. Each frame, SystemContext calls `Update()` and `PostUpdate()` on every registered system in creation order, then `Sync()` in reverse creation order. `Reset()` and `Destroy()` also run in reverse order.
 
 **IGameSystem** (`Mono1/src/IGameSystem.h`) is the interface all systems implement. Lifecycle: `Begin()` → per-frame `Update()`/`PostUpdate()`/`Sync()` → `Reset()` on zone unload → `Destroy()` before destructor.
 
