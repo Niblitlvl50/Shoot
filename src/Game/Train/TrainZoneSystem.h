@@ -32,7 +32,12 @@ namespace game
     struct TrainZoneComponent
     {
         math::Vector size;
+
+        // Only used by loading zones, emitted for each loaded cargo.
         uint32_t trigger_hash;
+
+        // Only used by drop off zones, the world state int that goes up by one for each dropped off cargo.
+        std::string world_state_key;
 
         // Seconds it takes to load or unload each cargo, zero moves everything at once.
         float transfer_duration_s;
@@ -56,7 +61,8 @@ namespace game
             mono::ParticleSystem* particle_system,
             mono::IEntityManager* entity_manager,
             mono::TriggerSystem* trigger_system,
-            class TrainCarSystem* train_car_system);
+            class TrainCarSystem* train_car_system,
+            class WorldStateSystem* world_state_system);
         ~TrainZoneSystem();
 
         void AllocateCargo(uint32_t entity_id);
@@ -70,7 +76,11 @@ namespace game
         void AllocateDropOffZone(uint32_t entity_id);
         void ReleaseDropOffZone(uint32_t entity_id);
         void SetDropOffZoneData(
-            uint32_t entity_id, const math::Vector& size, float transfer_duration_s, const std::string& destination, uint32_t trigger_hash);
+            uint32_t entity_id,
+            const math::Vector& size,
+            float transfer_duration_s,
+            const std::string& destination,
+            const std::string& world_state_key);
 
         template <typename T>
         inline void ForEachCargo(T&& callable) const
@@ -115,6 +125,7 @@ namespace game
         mono::TriggerSystem* m_trigger_system;
         mono::IEntityManager* m_entity_manager;
         TrainCarSystem* m_train_car_system;
+        WorldStateSystem* m_world_state_system;
 
         audio::ISoundPtr m_loading_sound;
         audio::ISoundPtr m_unloading_sound;

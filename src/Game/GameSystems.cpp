@@ -90,11 +90,14 @@ void game::CreateGameSystems(
     system_context.CreateSystem<mono::RoadSystem>(max_entities);
     system_context.CreateSystem<mono::RiverSystem>(max_entities);
     system_context.CreateSystem<mono::LightSystem>(max_entities);
+
     system_context.CreateSystem<game::PathFollowerSystem>(&system_context);
     system_context.CreateSystem<game::RailwaySystem>(&system_context);
     game::TrainCarSystem* train_car_system = system_context.CreateSystem<game::TrainCarSystem>(&system_context);
+    game::WorldStateSystem* world_state_system =
+        system_context.CreateSystem<game::WorldStateSystem>(trigger_system);
     system_context.CreateSystem<game::TrainZoneSystem>(
-        transform_system, physics_system, particle_system, entity_system, trigger_system, train_car_system);
+        transform_system, physics_system, particle_system, entity_system, trigger_system, train_car_system, world_state_system);
 
     game::DamageSystem* damage_system =
         system_context.CreateSystem<game::DamageSystem>(max_entities, transform_system, sprite_system, physics_system, entity_system, trigger_system);
@@ -124,8 +127,7 @@ void game::CreateGameSystems(
     game::TargetSystem* target_system =
         system_context.CreateSystem<game::TargetSystem>(transform_system, physics_system, damage_system);
     
-    system_context.CreateSystem<game::MissionSystem>(entity_system, transform_system, trigger_system);
-        
+    system_context.CreateSystem<game::MissionSystem>(entity_system, transform_system, trigger_system, world_state_system);
     system_context.CreateSystem<game::SeparationSystem>();
 
     game::EntityLogicSystem* logic_system =
@@ -140,7 +142,6 @@ void game::CreateGameSystems(
     game::ServerManager* server_manager = system_context.CreateSystem<game::ServerManager>(&event_handler, &game_config);
     system_context.CreateSystem<game::ClientManager>(&event_handler, &game_config);
 
-    game::WorldStateSystem* world_state_system = system_context.CreateSystem<game::WorldStateSystem>(trigger_system);
     system_context.CreateSystem<game::PlayerDaemonSystem>(
         server_manager, entity_system, &system_context, &event_handler, camera_system, damage_system, world_state_system);
 }

@@ -2,6 +2,7 @@
 #include "TrainZoneSystem.h"
 #include "TrainCarSystem.h"
 #include "Effects/CargoTransferEffect.h"
+#include "World/WorldStateSystem.h"
 
 #include "EntitySystem/IEntityManager.h"
 #include "TransformSystem/TransformSystem.h"
@@ -33,13 +34,15 @@ TrainZoneSystem::TrainZoneSystem(
     mono::ParticleSystem* particle_system,
     mono::IEntityManager* entity_manager,
     mono::TriggerSystem* trigger_system,
-    TrainCarSystem* train_car_system)
+    TrainCarSystem* train_car_system,
+    WorldStateSystem* world_state_system)
     : m_transform_system(transform_system)
     , m_physics_system(physics_system)
     , m_particle_system(particle_system)
     , m_trigger_system(trigger_system)
     , m_entity_manager(entity_manager)
     , m_train_car_system(train_car_system)
+    , m_world_state_system(world_state_system)
     , m_loading_held(false)
 {
     std::string loading_sound_file;
@@ -112,7 +115,7 @@ void TrainZoneSystem::SetCargoData(uint32_t entity_id, const std::string& name, 
 
 void TrainZoneSystem::AllocateLoadingZone(uint32_t entity_id)
 {
-    m_loading_zones[entity_id] = { math::ZeroVec, hash::NO_HASH, 0.0f, std::string() };
+    m_loading_zones[entity_id] = { math::ZeroVec, hash::NO_HASH, std::string(), 0.0f, std::string() };
 }
 
 void TrainZoneSystem::ReleaseLoadingZone(uint32_t entity_id)
@@ -133,7 +136,7 @@ void TrainZoneSystem::SetLoadingZoneData(uint32_t entity_id, const math::Vector&
 
 void TrainZoneSystem::AllocateDropOffZone(uint32_t entity_id)
 {
-    m_drop_off_zones[entity_id] = { math::ZeroVec, hash::NO_HASH, 0.0f, std::string() };
+    m_drop_off_zones[entity_id] = { math::ZeroVec, hash::NO_HASH, std::string(), 0.0f, std::string() };
 }
 
 void TrainZoneSystem::ReleaseDropOffZone(uint32_t entity_id)
@@ -142,7 +145,11 @@ void TrainZoneSystem::ReleaseDropOffZone(uint32_t entity_id)
 }
 
 void TrainZoneSystem::SetDropOffZoneData(
-    uint32_t entity_id, const math::Vector& size, float transfer_duration_s, const std::string& destination, uint32_t trigger_hash)
+    uint32_t entity_id,
+    const math::Vector& size,
+    float transfer_duration_s,
+    const std::string& destination,
+    const std::string& world_state_key)
 {
     const auto it = m_drop_off_zones.find(entity_id);
     if(it == m_drop_off_zones.end())
@@ -151,7 +158,7 @@ void TrainZoneSystem::SetDropOffZoneData(
     it->second.size = size;
     it->second.transfer_duration_s = transfer_duration_s;
     it->second.destination = destination;
-    it->second.trigger_hash = trigger_hash;
+    it->second.world_state_key = world_state_key;
 }
 
 const char* TrainZoneSystem::Name() const
@@ -305,8 +312,8 @@ void TrainZoneSystem::UpdateDropOffZone(
             cargo.delivered = true;
             ShowCargo(cargo_entity_id, cargo, drop_off_position);
 
-            if(zone.trigger_hash != hash::NO_HASH)
-                m_trigger_system->EmitTrigger(zone.trigger_hash);
+            if(!zone.world_state_key.empty())
+                m_world_state_system->AddInt(zone.world_state_key, 1);
         }
 
         m_transfer_effect->EmitAt(drop_off_position);

@@ -29,6 +29,9 @@ namespace
 {
     struct Options
     {
+        // -1 uses the user config, 0 is windowed and 1 fullscreen.
+        int fullscreen = -1;
+        bool mute = false;
         int x = 0;
         int y = 0;
         int width = 1200;
@@ -45,7 +48,16 @@ namespace
         for(int index = 0; index < argc; ++index)
         {
             const char* arg = argv[index];
-            if(std::strcmp(arg, "-position") == 0)
+
+            if(std::strcmp(arg, "-fullscreen") == 0)
+            {
+                options.fullscreen = 1;
+            }
+            else if(std::strcmp(arg, "-windowed") == 0)
+            {
+                options.fullscreen = 0;
+            }
+            else if(std::strcmp(arg, "-position") == 0)
             {
                 options.x = atoi(argv[++index]);
                 options.y = atoi(argv[++index]);
@@ -66,6 +78,10 @@ namespace
             else if(std::strcmp(arg, "-log-file") == 0)
             {
                 options.log_file = argv[++index];
+            }
+            else if(std::strcmp(arg, "-mute") == 0)
+            {
+                options.mute = true;
             }
         }
 
@@ -113,9 +129,13 @@ int main(int argc, char* argv[])
         const float window_ratio = float(window_size.width) / float(window_size.height);
         const int height = float(options.width) / window_ratio;
 
+        const bool fullscreen_from_options = (options.fullscreen != -1);
+        const bool fullscreen = fullscreen_from_options ? (options.fullscreen == 1) : user_config.fullscreen;
+
         int window_options = System::WindowOptions::NONE;
-        if(user_config.fullscreen)
+        if(fullscreen)
             window_options |= System::WindowOptions::FULLSCREEN_DESKTOP;
+
         if(user_config.vsync)
             window_options |= System::WindowOptions::VSYNC;
 
@@ -124,6 +144,8 @@ int main(int argc, char* argv[])
     
         // Needs to be done after the window is created.
         audio::Initialize();
+        if(options.mute)
+            audio::SetMasterVolume(0.0f);
 
         mono::EventHandler event_handler;
         mono::SystemContext system_context;
@@ -154,7 +176,9 @@ int main(int argc, char* argv[])
 
         system_context.DestroySystems();
 
-        user_config.fullscreen = window->IsFullscreen();
+        // A run with -fullscreen or -windowed doesn't change what the game normally starts as.
+        if(!fullscreen_from_options)
+            user_config.fullscreen = window->IsFullscreen();
         const System::Position window_position = window->Position();
         user_config.window_position_x = window_position.x;
         user_config.window_position_y = window_position.y;

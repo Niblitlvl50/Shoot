@@ -1275,6 +1275,26 @@ namespace
         FindAttribute(FAIL_ON_TIMEOUT_ATTRIBUTE, properties, fail_on_timeout, FallbackMode::SET_DEFAULT);
         FindAttribute(REPLAYABLE_ATTRIBUTE, properties, replayable, FallbackMode::SET_DEFAULT);
 
+        game::MissionSystem* mission_system = context->GetSystem<game::MissionSystem>();
+        mission_system->SetMissionData(entity->id, mission_name, mission_description, time_based, time_s, fail_on_timeout, replayable);
+
+        return true;
+    }
+
+    bool CreateMissionTriggers(mono::Entity* entity, mono::SystemContext* context)
+    {
+        return true;
+    }
+
+    bool ReleaseMissionTriggers(mono::Entity* entity, mono::SystemContext* context)
+    {
+        game::MissionSystem* mission_system = context->GetSystem<game::MissionSystem>();
+        mission_system->SetMissionTriggers(entity->id, hash::NO_HASH, hash::NO_HASH, hash::NO_HASH);
+        return true;
+    }
+
+    bool UpdateMissionTriggers(mono::Entity* entity, const std::vector<mono::Attribute>& properties, mono::SystemContext* context)
+    {
         mono::Event trigger_name;
         mono::Event completed_trigger_name;
         mono::Event failed_trigger_name;
@@ -1283,18 +1303,57 @@ namespace
         FindAttribute(FAILED_TRIGGER_ATTRIBUTE, properties, failed_trigger_name, FallbackMode::SET_DEFAULT);
 
         game::MissionSystem* mission_system = context->GetSystem<game::MissionSystem>();
-        mission_system->SetMissionData(
+        mission_system->SetMissionTriggers(
             entity->id,
-            mission_name,
-            mission_description,
-            time_based,
-            time_s,
-            fail_on_timeout,
-            replayable,
             RegisteredTriggerHash(trigger_name),
             RegisteredTriggerHash(completed_trigger_name),
             RegisteredTriggerHash(failed_trigger_name));
 
+        return true;
+    }
+
+    bool CreateMissionWorldStateReset(mono::Entity* entity, mono::SystemContext* context)
+    {
+        context->GetSystem<game::MissionSystem>()->AllocateMissionWorldStateReset(entity->id);
+        return true;
+    }
+
+    bool ReleaseMissionWorldStateReset(mono::Entity* entity, mono::SystemContext* context)
+    {
+        context->GetSystem<game::MissionSystem>()->ReleaseMissionWorldStateReset(entity->id);
+        return true;
+    }
+
+    bool UpdateMissionWorldStateReset(mono::Entity* entity, const std::vector<mono::Attribute>& properties, mono::SystemContext* context)
+    {
+        std::string key;
+        int value;
+        FindAttribute(WORLD_STATE_KEY_ATTRIBUTE, properties, key, FallbackMode::SET_DEFAULT);
+        FindAttribute(WORLD_STATE_INT_ATTRIBUTE, properties, value, FallbackMode::SET_DEFAULT);
+
+        context->GetSystem<game::MissionSystem>()->SetMissionWorldStateResetData(entity->id, key, value);
+        return true;
+    }
+
+    bool CreateMissionWorldState(mono::Entity* entity, mono::SystemContext* context)
+    {
+        return true;
+    }
+
+    bool ReleaseMissionWorldState(mono::Entity* entity, mono::SystemContext* context)
+    {
+        game::MissionSystem* mission_system = context->GetSystem<game::MissionSystem>();
+        mission_system->SetMissionWorldStateKey(entity->id, std::string());
+        return true;
+    }
+
+    bool UpdateMissionWorldState(mono::Entity* entity, const std::vector<mono::Attribute>& properties, mono::SystemContext* context)
+    {
+        std::string world_state_key;
+        FindAttribute(WORLD_STATE_KEY_ATTRIBUTE, properties, world_state_key, FallbackMode::SET_DEFAULT);
+
+        game::MissionSystem* mission_system = context->GetSystem<game::MissionSystem>();
+        mission_system->SetMissionWorldStateKey(entity->id, world_state_key);
         return true;
     }
 
@@ -1777,14 +1836,14 @@ namespace
         math::Vector size;
         float transfer_duration_s;
         std::string destination;
-        mono::Event trigger_name;
+        std::string world_state_key;
         FindAttribute(SIZE_ATTRIBUTE, properties, size, FallbackMode::SET_DEFAULT);
         FindAttribute(TRANSFER_DURATION_ATTRIBUTE, properties, transfer_duration_s, FallbackMode::SET_DEFAULT);
         FindAttribute(CARGO_DESTINATION_ATTRIBUTE, properties, destination, FallbackMode::SET_DEFAULT);
-        FindAttribute(TRIGGER_NAME_ATTRIBUTE, properties, trigger_name, FallbackMode::SET_DEFAULT);
+        FindAttribute(WORLD_STATE_KEY_ATTRIBUTE, properties, world_state_key, FallbackMode::SET_DEFAULT);
 
         game::TrainZoneSystem* zone_system = context->GetSystem<game::TrainZoneSystem>();
-        zone_system->SetDropOffZoneData(entity->id, size, transfer_duration_s, destination, RegisteredTriggerHash(trigger_name));
+        zone_system->SetDropOffZoneData(entity->id, size, transfer_duration_s, destination, world_state_key);
 
         return true;
     }
@@ -1831,6 +1890,10 @@ void game::RegisterGameComponents(mono::IEntityManager* entity_manager)
     entity_manager->RegisterComponent(ENTITY_TRACKING_COMPONENT, CreateEntityTracker, ReleaseEntityTracker, UpdateEntityTracker);
     entity_manager->RegisterComponent(TARGET_COMPONENT, CreateEntityTarget, ReleaseEntityTarget, UpdateEntityTarget);
     entity_manager->RegisterComponent(MISSION_TRACKER_COMPONENT, CreateMissionTracker, ReleaseMissionTracker, UpdateMissionTracker);
+    entity_manager->RegisterComponent(MISSION_TRIGGERS_COMPONENT, CreateMissionTriggers, ReleaseMissionTriggers, UpdateMissionTriggers);
+    entity_manager->RegisterComponent(MISSION_WORLD_STATE_COMPONENT, CreateMissionWorldState, ReleaseMissionWorldState, UpdateMissionWorldState);
+    entity_manager->RegisterComponent(
+        MISSION_WORLD_STATE_RESET_COMPONENT, CreateMissionWorldStateReset, ReleaseMissionWorldStateReset, UpdateMissionWorldStateReset);
     entity_manager->RegisterComponent(MISSION_ACTIVATION_COMPONENT, CreateMissionActivator, ReleaseMissionActivator, UpdateMissionActivator);
     entity_manager->RegisterComponent(MISSION_REWARD_COMPONENT, CreateMissionReward, ReleaseMissionReward, UpdateMissionReward);
     entity_manager->RegisterComponent(MISSION_LOCATION_COMPONENT, CreateMissionLocation, ReleaseMissionLocation);

@@ -450,6 +450,9 @@ extern const uint32_t MISSION_TRACKER_COMPONENT     = hash::Hash("mission_tracke
 extern const uint32_t MISSION_ACTIVATION_COMPONENT  = hash::Hash("mission_activation");
 extern const uint32_t MISSION_REWARD_COMPONENT      = hash::Hash("mission_reward");
 extern const uint32_t MISSION_LOCATION_COMPONENT    = hash::Hash("mission_location");
+extern const uint32_t MISSION_TRIGGERS_COMPONENT    = hash::Hash("mission_triggers");
+extern const uint32_t MISSION_WORLD_STATE_COMPONENT = hash::Hash("mission_world_state");
+extern const uint32_t MISSION_WORLD_STATE_RESET_COMPONENT = hash::Hash("mission_world_state_reset");
 extern const uint32_t PHYSICS_IMPULSE_COMPONENT     = hash::Hash("physics_impulse");
 extern const uint32_t PATH_FOLLOWER_COMPONENT       = hash::Hash("path_follower");
 extern const uint32_t RAILWAY_SWITCH_COMPONENT      = hash::Hash("railway_switch");
@@ -596,6 +599,12 @@ const char* component::ComponentNameFromHash(uint32_t hash)
         return "mission_activation";
     else if(hash == MISSION_LOCATION_COMPONENT)
         return "mission_location";
+    else if(hash == MISSION_TRIGGERS_COMPONENT)
+        return "mission_triggers";
+    else if(hash == MISSION_WORLD_STATE_COMPONENT)
+        return "mission_world_state";
+    else if(hash == MISSION_WORLD_STATE_RESET_COMPONENT)
+        return "mission_world_state_reset";
     else if(hash == PHYSICS_IMPULSE_COMPONENT)
         return "physics_impulse";
     else if(hash == PATH_FOLLOWER_COMPONENT)
@@ -679,7 +688,7 @@ const Component default_components[] = {
     MakeComponent(TRAIN_CAR_COMPONENT,          PATH_FOLLOWER_COMPONENT,    false,  "railway",      { COUPLING_DISTANCE_ATTRIBUTE, IS_LOCOMOTIVE_ATTRIBUTE }),
     MakeComponent(CARGO_COMPONENT,              NULL_COMPONENT,             false,  "railway",      { NAME_ATTRIBUTE, CARGO_VALUE_ATTRIBUTE, CARGO_DESTINATION_ATTRIBUTE }),
     MakeComponent(LOADING_ZONE_COMPONENT,       NULL_COMPONENT,             false,  "railway",      { SIZE_ATTRIBUTE, TRANSFER_DURATION_ATTRIBUTE, TRIGGER_NAME_ATTRIBUTE }),
-    MakeComponent(DROP_OFF_ZONE_COMPONENT,      NULL_COMPONENT,             false,  "railway",      { SIZE_ATTRIBUTE, TRANSFER_DURATION_ATTRIBUTE, CARGO_DESTINATION_ATTRIBUTE, TRIGGER_NAME_ATTRIBUTE }),
+    MakeComponent(DROP_OFF_ZONE_COMPONENT,      NULL_COMPONENT,             false,  "railway",      { SIZE_ATTRIBUTE, TRANSFER_DURATION_ATTRIBUTE, CARGO_DESTINATION_ATTRIBUTE, WORLD_STATE_KEY_ATTRIBUTE }),
 
     MakeComponent(AREA_TRIGGER_COMPONENT,       NULL_COMPONENT,             false,  "triggers",     { SIZE_ATTRIBUTE, FACTION_PICKER_ATTRIBUTE, LOGIC_OP_ATTRIBUTE, N_ENTITIES_ATTRIBUTE, TRIGGER_NAME_ATTRIBUTE }),
     MakeComponent(COUNTER_TRIGGER_COMPONENT,    NULL_COMPONENT,             false,  "triggers",     { COUNT_ATTRIBUTE, TRIGGER_NAME_ATTRIBUTE, TRIGGER_NAME_COMPLETED_ATTRIBUTE, RESET_ON_COMPLETED_ATTRIBUTE }),
@@ -703,7 +712,10 @@ const Component default_components[] = {
     MakeComponent(CAMERA_TRACK_ENTITY_COMPONENT,NULL_COMPONENT,             false,  "camera",       { TRIGGER_NAME_ATTRIBUTE, ENTITY_REFERENCE_ATTRIBUTE }),
     MakeComponent(CAMERA_RESTORE_COMPONENT,     NULL_COMPONENT,             false,  "camera",       { TRIGGER_NAME_ATTRIBUTE }),
     
-    MakeComponent(MISSION_TRACKER_COMPONENT,    NULL_COMPONENT,             false,  "mission",      { NAME_ATTRIBUTE, SUB_TEXT_ATTRIBUTE, TIME_BASED_ATTRIBUTE, TIME_ATTRIBUTE, FAIL_ON_TIMEOUT_ATTRIBUTE, REPLAYABLE_ATTRIBUTE, TRIGGER_NAME_ATTRIBUTE, COMPLETED_TRIGGER_ATTRIBUTE, FAILED_TRIGGER_ATTRIBUTE }),
+    MakeComponent(MISSION_TRACKER_COMPONENT,    NULL_COMPONENT,             false,  "mission",      { NAME_ATTRIBUTE, SUB_TEXT_ATTRIBUTE, TIME_BASED_ATTRIBUTE, TIME_ATTRIBUTE, FAIL_ON_TIMEOUT_ATTRIBUTE, REPLAYABLE_ATTRIBUTE }),
+    MakeComponent(MISSION_TRIGGERS_COMPONENT,   MISSION_TRACKER_COMPONENT,  false,  "mission",      { TRIGGER_NAME_ATTRIBUTE, COMPLETED_TRIGGER_ATTRIBUTE, FAILED_TRIGGER_ATTRIBUTE }),
+    MakeComponent(MISSION_WORLD_STATE_COMPONENT, MISSION_TRACKER_COMPONENT, false,  "mission",      { WORLD_STATE_KEY_ATTRIBUTE }),
+    MakeComponent(MISSION_WORLD_STATE_RESET_COMPONENT, MISSION_TRACKER_COMPONENT, true, "mission",  { WORLD_STATE_KEY_ATTRIBUTE, WORLD_STATE_INT_ATTRIBUTE }),
     MakeComponent(MISSION_ACTIVATION_COMPONENT, NULL_COMPONENT,             false,  "mission",      { TRIGGER_NAME_ATTRIBUTE, EMIT_ONCE_ATTRIBUTE }),
     MakeComponent(MISSION_REWARD_COMPONENT,     MISSION_TRACKER_COMPONENT,  false,  "mission",      { REWARD_CHIPS_ATTRIBUTE, REWARD_RUBBLE_ATTRIBUTE, REWARD_EXPERIENCE_ATTRIBUTE }),
     MakeComponent(MISSION_LOCATION_COMPONENT,   NULL_COMPONENT,             false,  "mission",      { }),

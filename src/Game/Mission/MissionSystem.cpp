@@ -1,6 +1,7 @@
 
 #include "MissionSystem.h"
 #include "TriggerSystem/TriggerSystem.h"
+#include "World/WorldStateSystem.h"
 #include "Player/PlayerConfig.h"
 #include "Player/PlayerInfo.h"
 
@@ -15,11 +16,17 @@
 #include "nlohmann/json.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace
 {
     constexpr uint32_t NO_CALLBACK_SET = std::numeric_limits<uint32_t>::max();
+
+    std::string TimeKey(const std::string& world_state_key)
+    {
+        return world_state_key + ".time_ms";
+    }
 }
 
 namespace game
@@ -37,10 +44,15 @@ namespace game
 
 using namespace game;
 
-MissionSystem::MissionSystem(mono::IEntityManager* entity_manager, mono::TransformSystem* transform_system, mono::TriggerSystem* trigger_system)
+MissionSystem::MissionSystem(
+    mono::IEntityManager* entity_manager,
+    mono::TransformSystem* transform_system,
+    mono::TriggerSystem* trigger_system,
+    WorldStateSystem* world_state_system)
     : m_entity_manager(entity_manager)
     , m_transform_system(transform_system)
     , m_trigger_system(trigger_system)
+    , m_world_state_system(world_state_system)
 {
     game::PlayerConfig player_config;
     game::LoadPlayerConfig("res/configs/player_config.json", player_config);
@@ -52,6 +64,7 @@ MissionSystem::MissionSystem(mono::IEntityManager* entity_manager, mono::Transfo
         const std::vector<byte>& file_data = file::FileRead(config_file);
         const nlohmann::json& json = nlohmann::json::parse(file_data);
         m_spawnable_missions = json["missions"];
+        m_global_missions = json.value("global_missions", std::vector<std::string>());
     }
 }
 
@@ -67,9 +80,27 @@ void MissionSystem::Sync()
 
 void MissionSystem::Update(const mono::UpdateContext& update_context)
 {
+    // Done here and not when the data is set, so the status events reach the hud.
     for(MissionTrackerComponent& mission_tracker : m_mission_trackers)
     {
-        if(mission_tracker.status == MissionStatus::Inactive && mission_tracker.activated_trigger == hash::NO_HASH)
+        if(mission_tracker.world_state_key.empty())
+            continue;
+
+        if(mission_tracker.restore_from_world_state)
+        {
+            mission_tracker.restore_from_world_state = false;
+            RestoreFromWorldState(mission_tracker);
+        }
+        else
+        {
+            FollowWorldState(mission_tracker);
+        }
+    }
+
+    for(MissionTrackerComponent& mission_tracker : m_mission_trackers)
+    {
+        const bool starts_by_itself = (mission_tracker.activated_trigger == hash::NO_HASH && mission_tracker.world_state_key.empty());
+        if(mission_tracker.status == MissionStatus::Inactive && starts_by_itself)
         {
             HandleMissionActivated(mission_tracker.entity_id);
             continue;
@@ -114,6 +145,20 @@ void MissionSystem::ActivateMission()
     }
 }
 
+void MissionSystem::Begin()
+{
+    for(const std::string& mission_file : m_global_missions)
+    {
+        if(!file::Exists(mission_file.c_str()))
+        {
+            System::Log("MissionSystem|Global mission '%s' doesn't exist.", mission_file.c_str());
+            continue;
+        }
+
+        m_entity_manager->SpawnEntityCollection(mission_file.c_str());
+    }
+}
+
 const std::vector<MissionStatusEvent>& MissionSystem::GetMissionStatusEvents() const
 {
     return m_mission_status_events;
@@ -139,6 +184,8 @@ void MissionSystem::AllocateMission(uint32_t entity_id)
     component.failed_callback_id = NO_CALLBACK_SET;
 
     component.status = MissionStatus::Inactive;
+    component.restore_from_world_state = false;
+    component.last_world_state_value = 0;
 
     m_mission_trackers.push_back(component);
 }
@@ -149,14 +196,9 @@ void MissionSystem::ReleaseMission(uint32_t entity_id)
     if(!component)
         return;
 
-    if(component->activated_callback_id != NO_CALLBACK_SET)
-        m_trigger_system->RemoveTriggerCallback(component->activated_trigger, component->activated_callback_id, entity_id);
-
-    if(component->completed_callback_id != NO_CALLBACK_SET)
-        m_trigger_system->RemoveTriggerCallback(component->completed_trigger, component->completed_callback_id, entity_id);
-
-    if(component->failed_callback_id != NO_CALLBACK_SET)
-        m_trigger_system->RemoveTriggerCallback(component->failed_trigger, component->failed_callback_id, entity_id);
+    // The level is ending, or the mission is removed, keep the time it has left for the next level.
+    StoreTime(*component);
+    RemoveTriggerCallbacks(*component);
 
     mono::remove(m_mission_trackers, *component);
 }
@@ -168,10 +210,7 @@ void MissionSystem::SetMissionData(
     bool time_based,
     float time_s,
     bool fail_on_timeout,
-    bool replayable,
-    uint32_t activated_trigger_hash,
-    uint32_t completed_trigger_hash,
-    uint32_t failed_trigger_hash)
+    bool replayable)
 {
     MissionTrackerComponent* component = GetComponentById(entity_id);
     if(!component)
@@ -184,9 +223,19 @@ void MissionSystem::SetMissionData(
     component->total_duration_s = time_s;
     component->fail_on_timeout = fail_on_timeout;
     component->replayable = replayable;
-    component->activated_trigger = activated_trigger_hash;
-    component->completed_trigger = completed_trigger_hash;
-    component->failed_trigger = failed_trigger_hash;
+}
+
+void MissionSystem::SetMissionTriggers(uint32_t entity_id, uint32_t activated_trigger, uint32_t completed_trigger, uint32_t failed_trigger)
+{
+    MissionTrackerComponent* component = GetComponentById(entity_id);
+    if(!component)
+        return;
+
+    RemoveTriggerCallbacks(*component);
+
+    component->activated_trigger = activated_trigger;
+    component->completed_trigger = completed_trigger;
+    component->failed_trigger = failed_trigger;
 
     if(component->activated_trigger != hash::NO_HASH)
     {
@@ -211,6 +260,35 @@ void MissionSystem::SetMissionData(
         };
         component->failed_callback_id = m_trigger_system->RegisterTriggerCallback(component->failed_trigger, failed_callback, entity_id);
     }
+}
+
+void MissionSystem::SetMissionWorldStateKey(uint32_t entity_id, const std::string& world_state_key)
+{
+    MissionTrackerComponent* component = GetComponentById(entity_id);
+    if(!component)
+        return;
+
+    component->world_state_key = world_state_key;
+    component->restore_from_world_state = !world_state_key.empty();
+}
+
+void MissionSystem::RemoveTriggerCallbacks(MissionTrackerComponent& component)
+{
+    if(component.activated_callback_id != NO_CALLBACK_SET)
+        m_trigger_system->RemoveTriggerCallback(component.activated_trigger, component.activated_callback_id, component.entity_id);
+
+    if(component.completed_callback_id != NO_CALLBACK_SET)
+        m_trigger_system->RemoveTriggerCallback(component.completed_trigger, component.completed_callback_id, component.entity_id);
+
+    if(component.failed_callback_id != NO_CALLBACK_SET)
+        m_trigger_system->RemoveTriggerCallback(component.failed_trigger, component.failed_callback_id, component.entity_id);
+
+    component.activated_callback_id = NO_CALLBACK_SET;
+    component.completed_callback_id = NO_CALLBACK_SET;
+    component.failed_callback_id = NO_CALLBACK_SET;
+    component.activated_trigger = hash::NO_HASH;
+    component.completed_trigger = hash::NO_HASH;
+    component.failed_trigger = hash::NO_HASH;
 }
 
 bool MissionSystem::IsTimeBasedMission(uint32_t entity_id) const
@@ -295,6 +373,28 @@ void MissionSystem::SetMissionActivatorData(uint32_t entity_id, uint32_t activat
     }
 }
 
+void MissionSystem::AllocateMissionWorldStateReset(uint32_t entity_id)
+{
+    m_world_state_resets[entity_id].emplace_back();
+}
+
+void MissionSystem::ReleaseMissionWorldStateReset(uint32_t entity_id)
+{
+    m_world_state_resets.erase(entity_id);
+}
+
+void MissionSystem::SetMissionWorldStateResetData(uint32_t entity_id, const std::string& key, int value)
+{
+    const auto it = m_world_state_resets.find(entity_id);
+    if(it == m_world_state_resets.end() || it->second.empty())
+        return;
+
+    // The data is for the one allocated last.
+    MissionWorldStateReset& reset = it->second.back();
+    reset.key = key;
+    reset.value = value;
+}
+
 void MissionSystem::AllocateMissionReward(uint32_t entity_id)
 {
     MissionRewardComponent component;
@@ -373,10 +473,22 @@ void MissionSystem::HandleMissionActivated(uint32_t entity_id)
     if(is_finished && !component->replayable)
         return;
 
-    // A replay starts over with the full time.
+    // A replay starts over with the full time, and with whatever the mission resets.
     component->time_s = component->total_duration_s;
     component->status = MissionStatus::Active;
+
+    const auto resets_it = m_world_state_resets.find(entity_id);
+    if(resets_it != m_world_state_resets.end())
+    {
+        for(const MissionWorldStateReset& reset : resets_it->second)
+        {
+            if(!reset.key.empty())
+                m_world_state_system->SetInt(reset.key, reset.value);
+        }
+    }
+
     m_mission_status_events.push_back({ entity_id, component->status });
+    StoreStatus(*component);
 
     System::Log("MissionSystem|Mission Activated! %s (%s)", component->name.c_str(), component->description.c_str());
 }
@@ -397,6 +509,7 @@ void MissionSystem::HandleMissionCompleted(uint32_t entity_id, bool emit_success
     GiveReward(entity_id);
 
     m_mission_status_events.push_back({ entity_id, component->status });
+    StoreStatus(*component);
     System::Log("MissionSystem|Mission Completed! %s (%s)", component->name.c_str(), component->description.c_str());
 }
 
@@ -412,5 +525,80 @@ void MissionSystem::HandleMissionFailed(uint32_t entity_id, bool emit_failure_ev
         m_trigger_system->EmitTrigger(component->failed_trigger);
 
     m_mission_status_events.push_back({ entity_id, component->status });
+    StoreStatus(*component);
     System::Log("MissionSystem|Mission Failed! %s (%s)", component->name.c_str(), component->description.c_str());
+}
+
+void MissionSystem::RestoreFromWorldState(MissionTrackerComponent& component)
+{
+    const int stored_status = m_world_state_system->GetInt(component.world_state_key);
+    component.last_world_state_value = stored_status;
+
+    if(stored_status < int(MissionStatus::Inactive) || stored_status > int(MissionStatus::Failed))
+        return;
+
+    // Set directly, it's a mission that continues and not one that starts, finishes or fails again.
+    component.status = MissionStatus(stored_status);
+
+    if(component.status == MissionStatus::Active)
+    {
+        const std::string time_key = TimeKey(component.world_state_key);
+        if(component.time_based && m_world_state_system->Has(time_key))
+            component.time_s = float(m_world_state_system->GetInt(time_key)) / 1000.0f;
+
+        m_mission_status_events.push_back({ component.entity_id, component.status });
+        System::Log("MissionSystem|Mission Continued! %s (%s)", component.name.c_str(), component.description.c_str());
+    }
+}
+
+void MissionSystem::FollowWorldState(MissionTrackerComponent& component)
+{
+    const int value = m_world_state_system->GetInt(component.world_state_key);
+    if(value == component.last_world_state_value)
+        return;
+
+    component.last_world_state_value = value;
+    if(value == int(component.status))
+        return;
+
+    // Changed by something else, a world state component for example. Emits the triggers so anything
+    // listening to the mission's triggers hears about it as well.
+    switch(MissionStatus(value))
+    {
+    case MissionStatus::Inactive:
+        component.status = MissionStatus::Inactive;
+        break;
+    case MissionStatus::Active:
+        HandleMissionActivated(component.entity_id);
+        break;
+    case MissionStatus::Completed:
+        HandleMissionCompleted(component.entity_id, true);
+        break;
+    case MissionStatus::Failed:
+        HandleMissionFailed(component.entity_id, true);
+        break;
+    default:
+        System::Log("MissionSystem|'%s' has the unknown status %d in the world state.", component.world_state_key.c_str(), value);
+        break;
+    }
+}
+
+void MissionSystem::StoreStatus(MissionTrackerComponent& component)
+{
+    if(component.world_state_key.empty())
+        return;
+
+    m_world_state_system->SetInt(component.world_state_key, int(component.status));
+    component.last_world_state_value = int(component.status);
+    StoreTime(component);
+}
+
+void MissionSystem::StoreTime(const MissionTrackerComponent& component)
+{
+    if(component.world_state_key.empty() || !component.time_based || component.status != MissionStatus::Active)
+        return;
+
+    // The world state only has bools and ints.
+    const int time_ms = int(std::lround(std::max(component.time_s, 0.0f) * 1000.0f));
+    m_world_state_system->SetInt(TimeKey(component.world_state_key), time_ms);
 }
