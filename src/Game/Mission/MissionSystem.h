@@ -160,6 +160,17 @@ namespace game
 
         const MissionTrackerComponent* GetComponentById(uint32_t entity_id) const;
 
+        // For the mission debugger.
+        const std::vector<MissionTrackerComponent>& GetMissions() const;
+        const std::vector<MissionWorldStateReset>* GetWorldStateResets(uint32_t entity_id) const;
+        const MissionRewardComponent* GetReward(uint32_t entity_id) const;
+        bool IsGlobalMission(uint32_t entity_id) const;
+
+        // Forces a mission's status, as if its trigger fired.
+        void DebugActivate(uint32_t entity_id);
+        void DebugComplete(uint32_t entity_id);
+        void DebugFail(uint32_t entity_id);
+
     private:
 
         MissionTrackerComponent* GetComponentById(uint32_t entity_id);
@@ -183,6 +194,7 @@ namespace game
 
         std::vector<std::string> m_spawnable_missions;
         std::vector<std::string> m_global_missions;
+        std::vector<uint32_t> m_global_mission_entities;
 
         std::vector<MissionTrackerComponent> m_mission_trackers;
         std::vector<MissionStatusEvent> m_mission_status_events;

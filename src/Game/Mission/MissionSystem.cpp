@@ -147,6 +147,8 @@ void MissionSystem::ActivateMission()
 
 void MissionSystem::Begin()
 {
+    m_global_mission_entities.clear();
+
     for(const std::string& mission_file : m_global_missions)
     {
         if(!file::Exists(mission_file.c_str()))
@@ -155,8 +157,50 @@ void MissionSystem::Begin()
             continue;
         }
 
-        m_entity_manager->SpawnEntityCollection(mission_file.c_str());
+        const std::vector<mono::Entity> spawned_entities = m_entity_manager->SpawnEntityCollection(mission_file.c_str());
+        for(const mono::Entity& entity : spawned_entities)
+            m_global_mission_entities.push_back(entity.id);
     }
+}
+
+const std::vector<MissionTrackerComponent>& MissionSystem::GetMissions() const
+{
+    return m_mission_trackers;
+}
+
+const std::vector<MissionWorldStateReset>* MissionSystem::GetWorldStateResets(uint32_t entity_id) const
+{
+    const auto it = m_world_state_resets.find(entity_id);
+    return (it != m_world_state_resets.end()) ? &it->second : nullptr;
+}
+
+const MissionRewardComponent* MissionSystem::GetReward(uint32_t entity_id) const
+{
+    const auto it = m_mission_rewards.find(entity_id);
+    return (it != m_mission_rewards.end()) ? &it->second : nullptr;
+}
+
+bool MissionSystem::IsGlobalMission(uint32_t entity_id) const
+{
+    return std::find(m_global_mission_entities.begin(), m_global_mission_entities.end(), entity_id) != m_global_mission_entities.end();
+}
+
+void MissionSystem::DebugActivate(uint32_t entity_id)
+{
+    if(GetComponentById(entity_id))
+        HandleMissionActivated(entity_id);
+}
+
+void MissionSystem::DebugComplete(uint32_t entity_id)
+{
+    if(GetComponentById(entity_id))
+        HandleMissionCompleted(entity_id, true);
+}
+
+void MissionSystem::DebugFail(uint32_t entity_id)
+{
+    if(GetComponentById(entity_id))
+        HandleMissionFailed(entity_id, true);
 }
 
 const std::vector<MissionStatusEvent>& MissionSystem::GetMissionStatusEvents() const

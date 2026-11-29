@@ -5,6 +5,7 @@
 #include "DamageSystem/DamageSystem.h"
 #include "Entity/EntityLogicSystem.h"
 #include "World/WorldStateSystem.h"
+#include "Mission/MissionSystem.h"
 #include "Navigation/NavmeshData.h"
 #include "Weapons/WeaponTypes.h"
 #include "Zones/ZoneManager.h"
@@ -46,6 +47,7 @@ bool game::g_body_introspection = false;
 bool game::g_draw_triggers = false;
 bool game::g_draw_emitted_triggers = false;
 bool game::g_draw_world_state = false;
+bool game::g_draw_missions = false;
 bool game::g_draw_targets = false;
 uint32_t game::g_draw_physics_subcomponents = mono::PhysicsDebugComponents::DRAW_SHAPES;
 bool game::g_draw_physics_stats = false;
@@ -91,6 +93,7 @@ void DrawDebugMenu(game::EntityLogicSystem* logic_system, mono::EventHandler* ev
         ImGui::Checkbox("Triggers",             &game::g_draw_triggers);
         ImGui::Checkbox("Emitted Triggers",     &game::g_draw_emitted_triggers);
         ImGui::Checkbox("World State",          &game::g_draw_world_state);
+        ImGui::Checkbox("Missions",             &game::g_draw_missions);
         ImGui::Checkbox("Targets",              &game::g_draw_targets);
         ImGui::Checkbox("Physics",              &game::g_draw_physics);
         ImGui::SameLine();
@@ -308,6 +311,161 @@ void DrawWorldState(bool& show_window, game::WorldStateSystem* world_state_syste
     ImGui::SameLine();
     if(ImGui::Button("Clear All"))
         world_state_system->Clear();
+
+    ImGui::End();
+}
+
+const char* MissionStatusToString(game::MissionStatus status)
+{
+    switch(status)
+    {
+    case game::MissionStatus::Inactive:
+        return "Inactive";
+    case game::MissionStatus::Active:
+        return "Active";
+    case game::MissionStatus::Completed:
+        return "Completed";
+    case game::MissionStatus::Failed:
+        return "Failed";
+    }
+
+    return "Unknown";
+}
+
+ImVec4 MissionStatusColor(game::MissionStatus status)
+{
+    switch(status)
+    {
+    case game::MissionStatus::Active:
+        return ImVec4(1.0f, 0.85f, 0.2f, 1.0f);
+    case game::MissionStatus::Completed:
+        return ImVec4(0.4f, 0.9f, 0.4f, 1.0f);
+    case game::MissionStatus::Failed:
+        return ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+    default:
+        return ImVec4(0.6f, 0.6f, 0.6f, 1.0f);
+    }
+}
+
+const char* TriggerName(uint32_t trigger_hash)
+{
+    return (trigger_hash == hash::NO_HASH) ? "-" : hash::HashLookup(trigger_hash);
+}
+
+void DrawMissions(bool& show_window, game::MissionSystem* mission_system, const game::WorldStateSystem* world_state_system)
+{
+    if(!mission_system)
+        return;
+
+    ImGui::SetNextWindowSize(ImVec2(1100, 0), ImGuiCond_FirstUseEver);
+    if(!ImGui::Begin("Missions", &show_window))
+    {
+        ImGui::End();
+        return;
+    }
+
+    const std::vector<game::MissionTrackerComponent>& missions = mission_system->GetMissions();
+    if(missions.empty())
+    {
+        ImGui::TextDisabled("No missions loaded");
+        ImGui::End();
+        return;
+    }
+
+    constexpr int table_flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
+    if(ImGui::BeginTable("mission_table", 9, table_flags))
+    {
+        ImGui::TableSetupColumn("Mission");
+        ImGui::TableSetupColumn("Entity");
+        ImGui::TableSetupColumn("Status");
+        ImGui::TableSetupColumn("Time");
+        ImGui::TableSetupColumn("Triggers, start / done / fail");
+        ImGui::TableSetupColumn("World State");
+        ImGui::TableSetupColumn("Resets");
+        ImGui::TableSetupColumn("Reward");
+        ImGui::TableSetupColumn("Actions");
+        ImGui::TableHeadersRow();
+
+        for(const game::MissionTrackerComponent& mission : missions)
+        {
+            const uint32_t entity_id = mission.entity_id;
+            ImGui::PushID(int(entity_id));
+            ImGui::TableNextRow();
+
+            ImGui::TableNextColumn();
+            ImGui::Text("%s", mission.name.c_str());
+            if(!mission.description.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", mission.description.c_str());
+            if(mission.replayable)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("replayable");
+            }
+
+            ImGui::TableNextColumn();
+            ImGui::Text("%u%s", entity_id, mission_system->IsGlobalMission(entity_id) ? " global" : "");
+
+            ImGui::TableNextColumn();
+            ImGui::TextColored(MissionStatusColor(mission.status), "%s", MissionStatusToString(mission.status));
+
+            ImGui::TableNextColumn();
+            if(mission.time_based)
+                ImGui::Text("%.1f / %.0f s%s", mission.time_s, mission.total_duration_s, mission.fail_on_timeout ? ", fails" : "");
+            else
+                ImGui::TextDisabled("-");
+
+            ImGui::TableNextColumn();
+            ImGui::Text(
+                "%s / %s / %s",
+                TriggerName(mission.activated_trigger),
+                TriggerName(mission.completed_trigger),
+                TriggerName(mission.failed_trigger));
+
+            ImGui::TableNextColumn();
+            if(mission.world_state_key.empty())
+                ImGui::TextDisabled("-");
+            else if(world_state_system->Has(mission.world_state_key))
+                ImGui::Text("%s = %d", mission.world_state_key.c_str(), world_state_system->GetInt(mission.world_state_key));
+            else
+                ImGui::Text("%s, not set", mission.world_state_key.c_str());
+
+            ImGui::TableNextColumn();
+            const std::vector<game::MissionWorldStateReset>* resets = mission_system->GetWorldStateResets(entity_id);
+            if(!resets || resets->empty())
+            {
+                ImGui::TextDisabled("-");
+            }
+            else
+            {
+                for(const game::MissionWorldStateReset& reset : *resets)
+                {
+                    ImGui::Text(
+                        "%s = %d (now %d)", reset.key.c_str(), reset.value, world_state_system->GetInt(reset.key));
+                }
+            }
+
+            ImGui::TableNextColumn();
+            const game::MissionRewardComponent* reward = mission_system->GetReward(entity_id);
+            if(reward)
+                ImGui::Text("%d chips, %d rubble, %d exp", reward->chips, reward->rubble, reward->experience);
+            else
+                ImGui::TextDisabled("-");
+
+            ImGui::TableNextColumn();
+            if(ImGui::SmallButton("Activate"))
+                mission_system->DebugActivate(entity_id);
+            ImGui::SameLine();
+            if(ImGui::SmallButton("Complete"))
+                mission_system->DebugComplete(entity_id);
+            ImGui::SameLine();
+            if(ImGui::SmallButton("Fail"))
+                mission_system->DebugFail(entity_id);
+
+            ImGui::PopID();
+        }
+
+        ImGui::EndTable();
+    }
 
     ImGui::End();
 }
@@ -708,6 +866,7 @@ DebugUpdater::DebugUpdater(
     m_damage_system = system_context->GetSystem<DamageSystem>();
     m_logic_system = system_context->GetSystem<EntityLogicSystem>();
     m_world_state_system = system_context->GetSystem<WorldStateSystem>();
+    m_mission_system = system_context->GetSystem<MissionSystem>();
 
     const event::KeyUpEventFunc key_up_func = [this, renderer](const event::KeyUpEvent& event) {
         if(!event.ctrl)
@@ -774,6 +933,9 @@ void DebugUpdater::Draw(mono::IRenderer& renderer) const
 
     if(game::g_draw_world_state)
         DrawWorldState(game::g_draw_world_state, m_world_state_system);
+
+    if(game::g_draw_missions)
+        DrawMissions(game::g_draw_missions, m_mission_system, m_world_state_system);
 
     if(game::g_draw_emitted_triggers && !m_emitted_triggers.empty())
         DrawEmittedTriggers(m_emitted_triggers);
