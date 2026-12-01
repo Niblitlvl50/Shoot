@@ -215,7 +215,7 @@ namespace
     }
 
     constexpr const char* g_variant_type_names[] = {
-        "bool", "int", "uint", "float", "point", "color", "string", "polygon", "interval", "value_spread", "gradient_4", "event"
+        "bool", "int", "uint", "float", "point", "color", "string", "polygon", "interval", "value_spread", "gradient_4", "event", "uint_list"
     };
 
     const char* VariantTypeName(size_t variant_index)

@@ -138,6 +138,15 @@ bool DrawGenericProperty(const char* text, mono::Variant& value, const editor::U
         {
             return editor::DrawEventProperty(m_property_text, event, m_ui_context);
         }
+        bool operator()(std::vector<uint32_t>& value)
+        {
+            return editor::DrawUintListProperty(
+                m_property_text,
+                value,
+                m_ui_context.entity_name_callback,
+                m_ui_context.pick_callback,
+                m_ui_context.select_reference_callback);
+        }
     };
 
     DrawVariantsVisitor visitor(text, ui_context);
@@ -866,6 +875,43 @@ bool editor::DrawPolygonProperty(const char* name, std::vector<math::Vector>& po
         polygon.pop_back();
 
     return point_added || point_removed;
+}
+
+bool editor::DrawUintListProperty(
+    const char* name, std::vector<uint32_t>& values, const ItemNameCallback& item_name, const EnablePickCallback& pick_callback, const SelectReferenceCallback& select_callback)
+{
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float item_width = ImGui::CalcItemWidth();
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+
+    const bool item_added = ImGui::Button("Add Item", ImVec2(item_width / 2.0f, 0));
+    ImGui::SameLine(0.0f, 1.0f);
+    const bool item_removed = ImGui::Button("Remove Item", ImVec2(item_width / 2.0f, 0));
+
+    ImGui::PopStyleVar();
+
+    ImGui::SameLine(0.0f, style.ItemInnerSpacing.x - 1.0f);
+    ImGui::Text("%s (%zu)", name, values.size());
+
+    ImGui::Indent();
+
+    bool item_changed = false;
+
+    for(size_t index = 0; index < values.size(); ++index)
+    {
+        item_changed = item_changed || DrawEntityReferenceProperty("Entity", item_name(values[index]), values[index], 0, pick_callback, select_callback);
+    }
+
+    ImGui::Unindent();
+
+    if(item_added)
+        values.push_back(mono::INVALID_ID);
+
+    if(item_removed && !values.empty())
+        values.pop_back();
+
+    return item_changed || item_added || item_removed;
 }
 
 bool editor::DrawValueSpreadProperty(const char* name, math::ValueSpread& value_spread)

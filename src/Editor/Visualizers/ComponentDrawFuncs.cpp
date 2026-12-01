@@ -227,6 +227,15 @@ void editor::DrawWanderDetails(mono::IRenderer& renderer, const std::vector<mono
         renderer.DrawCircle(math::ZeroVec, approach_distance, 32, 1.0f, mono::Color::MAGENTA);
 }
 
+void editor::DrawBoidSwarmDetails(mono::IRenderer& renderer, const std::vector<mono::Attribute>& component_properties, const math::Quad& entity_bb, uint32_t entity_id)
+{
+    float wander_radius;
+    FindAttribute(RADIUS_ATTRIBUTE, component_properties, wander_radius, FallbackMode::SET_DEFAULT);
+
+    // Where the leader wanders.
+    renderer.DrawCircle(math::ZeroVec, wander_radius, 48, 1.0f, mono::Color::CYAN);
+}
+
 void editor::DrawCargoDetails(mono::IRenderer& renderer, const std::vector<mono::Attribute>& component_properties, const math::Quad& entity_bb, uint32_t entity_id)
 {
     int value;

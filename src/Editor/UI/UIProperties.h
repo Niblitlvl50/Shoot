@@ -50,6 +50,15 @@ namespace editor
 
     using EnablePickCallback = std::function<void (uint32_t component_hash, uint32_t* target)>;
     using SelectReferenceCallback = std::function<void (uint32_t reference)>;
+    // Item names come from item_name, which gets the item's value.
+    using ItemNameCallback = std::function<const char* (uint32_t value)>;
+    bool DrawUintListProperty(
+        const char* name,
+        std::vector<uint32_t>& values,
+        const ItemNameCallback& item_name,
+        const EnablePickCallback& pick_callback,
+        const SelectReferenceCallback& select_callback);
+
     bool DrawEntityReferenceProperty(
         const char* name,
         const char* entity_name,

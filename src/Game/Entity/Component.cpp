@@ -199,6 +199,7 @@ const DefaultAttribute default_attributes[] = {
     { "pause_interval",             mono::Variant(math::Interval(1.0f, 3.0f)), "Seconds to stand still before walking to a new point" },
     { "approach_distance",          mono::Variant(2.0f), "Walks up to a player within this distance, zero turns it off" },
     { "move_speed",                 mono::Variant(1.0f), "Meters per second" },
+    { "entity_reference_list",      mono::Variant(std::vector<uint32_t>()), "Entities picked in the editor" },
 };
 
 extern const uint32_t POSITION_ATTRIBUTE            = default_attributes[0].hash;
@@ -382,6 +383,7 @@ extern const uint32_t ENTRY_TAG_ATTRIBUTE                   = default_attributes
 extern const uint32_t PAUSE_INTERVAL_ATTRIBUTE              = default_attributes[157].hash;
 extern const uint32_t APPROACH_DISTANCE_ATTRIBUTE           = default_attributes[158].hash;
 extern const uint32_t MOVE_SPEED_ATTRIBUTE                  = default_attributes[159].hash;
+extern const uint32_t ENTITY_REFERENCE_LIST_ATTRIBUTE       = default_attributes[160].hash;
 
 extern const uint32_t NULL_COMPONENT                = hash::Hash("null");
 extern const uint32_t NAME_FOLDER_COMPONENT         = hash::Hash("name_folder");
@@ -408,6 +410,7 @@ extern const uint32_t WORLD_STATE_BOOL_CONDITION_COMPONENT  = hash::Hash("world_
 extern const uint32_t WORLD_STATE_INT_CONDITION_COMPONENT   = hash::Hash("world_state_int_condition");
 extern const uint32_t LEVEL_EXIT_COMPONENT                  = hash::Hash("level_exit");
 extern const uint32_t WANDER_COMPONENT                      = hash::Hash("wander");
+extern const uint32_t BOID_SWARM_COMPONENT                  = hash::Hash("boid_swarm");
 extern const uint32_t DESPAWN_ENTITY_COMPONENT      = hash::Hash("despawn_entity");
 extern const uint32_t SHAPE_TRIGGER_COMPONENT       = hash::Hash("shape_trigger");
 extern const uint32_t DESTROYED_TRIGGER_COMPONENT   = hash::Hash("destroyed_trigger");
@@ -513,6 +516,8 @@ const char* component::ComponentNameFromHash(uint32_t hash)
         return "world_state_int_condition";
     else if(hash == LEVEL_EXIT_COMPONENT)
         return "level_exit";
+    else if(hash == BOID_SWARM_COMPONENT)
+        return "boid_swarm";
     else if(hash == WANDER_COMPONENT)
         return "wander";
     else if(hash == DESPAWN_ENTITY_COMPONENT)
@@ -731,6 +736,7 @@ const Component default_components[] = {
     MakeComponent(TARGET_COMPONENT,             NULL_COMPONENT,             false,  "logic",        { TARGET_FACTION_ATTRIBUTE, PRIORITY_ATTRIBUTE } ),
     MakeComponent(BEHAVIOUR_COMPONENT,          NULL_COMPONENT,             false,  "logic",        { ENTITY_BEHAVIOUR_ATTRIBUTE }),
     MakeComponent(WANDER_COMPONENT,             PHYSICS_COMPONENT,          false,  "logic",        { ENTITY_REFERENCE_ATTRIBUTE, PAUSE_INTERVAL_ATTRIBUTE, APPROACH_DISTANCE_ATTRIBUTE, MOVE_SPEED_ATTRIBUTE }),
+    MakeComponent(BOID_SWARM_COMPONENT,         NULL_COMPONENT,             false,  "logic",        { ENTITY_REFERENCE_LIST_ATTRIBUTE, RADIUS_ATTRIBUTE, MOVE_SPEED_ATTRIBUTE }),
 };
 
 const char* AttributeNameFromHash(uint32_t hash)

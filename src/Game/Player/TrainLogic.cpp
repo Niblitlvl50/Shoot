@@ -33,6 +33,7 @@
 #include "Entity/TargetSystem.h"
 #include "Behaviour/PathFollowerSystem.h"
 #include "RailwaySystem/RailwaySystem.h"
+#include "Boids/BoidSystem.h"
 #include "Train/TrainCarSystem.h"
 #include "Train/TrainZoneSystem.h"
 
@@ -60,6 +61,10 @@
 
 namespace tweak_values
 {
+    // The horn scares swarms within this many meters of the train, for this many seconds.
+    constexpr float horn_scare_radius = 3.0f;
+    constexpr float horn_scare_duration_s = 1.0f;
+
     // How much of the full throttle range a fully pressed trigger moves per second.
     constexpr float throttle_change_per_s = 0.5f;
 
@@ -153,6 +158,7 @@ TrainLogic::TrainLogic(
     m_railway_system = system_context->GetSystem<game::RailwaySystem>();
     m_train_car_system = system_context->GetSystem<game::TrainCarSystem>();
     m_train_zone_system = system_context->GetSystem<game::TrainZoneSystem>();
+    m_boid_system = system_context->GetSystem<game::BoidSystem>();
 
 
     game::AnimationSystem* animation_system = system_context->GetSystem<game::AnimationSystem>();
@@ -618,6 +624,9 @@ void TrainLogic::Honk()
 {
     m_horn_sound->Play();
     m_railway_system->ToggleSwitchAhead(m_entity_id);
+
+    const math::Vector train_position = m_transform_system->GetWorldPosition(m_entity_id);
+    m_boid_system->AddScare(train_position, tweak_values::horn_scare_radius, tweak_values::horn_scare_duration_s);
 }
 
 void TrainLogic::Decouple()

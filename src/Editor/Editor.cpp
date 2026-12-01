@@ -214,6 +214,8 @@ Editor::Editor(
     , m_editor_config(editor_config)
     , m_preselected_id(NO_SELECTION)
     , m_pick_target(nullptr)
+    , m_pick_list_attribute_id(0)
+    , m_pick_list_index(0)
     , m_ground_paint_data(std::make_shared<game::GroundPaintData>())
 {
     m_mode_stack.push(EditorMode::DEFAULT);
@@ -355,6 +357,7 @@ void Editor::OnLoad(mono::ICamera* camera, mono::IRenderer* renderer)
     draw_funcs[LOADING_ZONE_COMPONENT] = editor::DrawLoadingZoneDetails;
     draw_funcs[DROP_OFF_ZONE_COMPONENT] = editor::DrawDropOffZoneDetails;
     draw_funcs[WANDER_COMPONENT] = editor::DrawWanderDetails;
+    draw_funcs[BOID_SWARM_COMPONENT] = editor::DrawBoidSwarmDetails;
     draw_funcs[CARGO_COMPONENT] = editor::DrawCargoDetails;
     draw_funcs[PATH_COMPONENT] = editor::DrawPath;
     draw_funcs[PATH_NOTIFIER_COMPONENT] = editor::DrawPathNotifierDetails;
@@ -750,17 +753,35 @@ void Editor::SetSelection(const Selection& selected_ids)
     {
         if(!selected_ids.empty())
         {
+            MONO_ASSERT_MESSAGE(!m_selected_ids.empty(), "No selected object to set reference on.");
+
             const uint32_t selected_entity_id = selected_ids.front();
             const uint32_t entity_uuid = m_entity_manager.GetEntityUuid(selected_entity_id);
-
-            *m_pick_target = entity_uuid;
-            m_pick_target = nullptr;
-            m_mode_stack.pop();
 
             const uint32_t selected_id = m_selected_ids.front();
             IObjectProxy* proxy = FindProxyObject(selected_id);
             Component* changed_component = proxy->GetComponentFromHash(m_pick_component_hash);
-            proxy->ComponentChanged(*changed_component, ENTITY_REFERENCE_ATTRIBUTE);
+
+            uint32_t changed_attribute_id = ENTITY_REFERENCE_ATTRIBUTE;
+            if(m_pick_target)
+            {
+                *m_pick_target = entity_uuid;
+            }
+            else if(changed_component)
+            {
+                mono::Attribute* list_attribute = nullptr;
+                FindAttribute(m_pick_list_attribute_id, changed_component->properties, list_attribute);
+                std::vector<uint32_t>* list = list_attribute ? std::get_if<std::vector<uint32_t>>(&list_attribute->value) : nullptr;
+                if(list && m_pick_list_index < list->size())
+                    (*list)[m_pick_list_index] = entity_uuid;
+                changed_attribute_id = m_pick_list_attribute_id;
+            }
+
+            m_pick_target = nullptr;
+            m_mode_stack.pop();
+
+            if(changed_component)
+                proxy->ComponentChanged(*changed_component, changed_attribute_id);
         }
 
         return;

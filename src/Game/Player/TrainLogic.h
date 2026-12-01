@@ -146,6 +146,7 @@ namespace game
         class RailwaySystem* m_railway_system;
         class TrainCarSystem* m_train_car_system;
         class TrainZoneSystem* m_train_zone_system;
+        class BoidSystem* m_boid_system;
 
         mono::InputContext* m_input_context;
 

@@ -15,6 +15,7 @@
 #include "Entity/TargetSystem.h"
 #include "Entity/EntityLifetimeTriggerSystem.h"
 #include "Npc/WanderController.h"
+#include "Boids/BoidSystem.h"
 #include "Behaviour/PathFollowerSystem.h"
 #include "RailwaySystem/RailwaySystem.h"
 #include "Train/TrainCarSystem.h"
@@ -1729,6 +1730,31 @@ namespace
         return true;
     }
 
+    bool CreateBoidSwarm(mono::Entity* entity, mono::SystemContext* context)
+    {
+        context->GetSystem<game::BoidSystem>()->AllocateSwarm(entity->id);
+        return true;
+    }
+
+    bool ReleaseBoidSwarm(mono::Entity* entity, mono::SystemContext* context)
+    {
+        context->GetSystem<game::BoidSystem>()->ReleaseSwarm(entity->id);
+        return true;
+    }
+
+    bool UpdateBoidSwarm(mono::Entity* entity, const std::vector<mono::Attribute>& properties, mono::SystemContext* context)
+    {
+        std::vector<uint32_t> member_uuids;
+        float wander_radius;
+        float speed;
+        FindAttribute(ENTITY_REFERENCE_LIST_ATTRIBUTE, properties, member_uuids, FallbackMode::SET_DEFAULT);
+        FindAttribute(RADIUS_ATTRIBUTE, properties, wander_radius, FallbackMode::SET_DEFAULT);
+        FindAttribute(MOVE_SPEED_ATTRIBUTE, properties, speed, FallbackMode::SET_DEFAULT);
+
+        context->GetSystem<game::BoidSystem>()->SetSwarmData(entity->id, member_uuids, wander_radius, speed);
+        return true;
+    }
+
     bool CreateWander(mono::Entity* entity, mono::SystemContext* context)
     {
         return true;
@@ -1911,6 +1937,7 @@ void game::RegisterGameComponents(mono::IEntityManager* entity_manager)
         WORLD_STATE_INT_CONDITION_COMPONENT, CreateWorldStateIntCondition, ReleaseWorldStateIntCondition, UpdateWorldStateIntCondition);
     entity_manager->RegisterComponent(LEVEL_EXIT_COMPONENT, CreateLevelExit, ReleaseLevelExit, UpdateLevelExit);
     entity_manager->RegisterComponent(WANDER_COMPONENT, CreateWander, ReleaseWander, UpdateWander);
+    entity_manager->RegisterComponent(BOID_SWARM_COMPONENT, CreateBoidSwarm, ReleaseBoidSwarm, UpdateBoidSwarm);
     entity_manager->RegisterComponent(LOADING_ZONE_COMPONENT, CreateLoadingZone, ReleaseLoadingZone, UpdateLoadingZone);
     entity_manager->RegisterComponent(DROP_OFF_ZONE_COMPONENT, CreateDropOffZone, ReleaseDropOffZone, UpdateDropOffZone);
 }

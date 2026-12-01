@@ -204,6 +204,8 @@ namespace editor
 
         uint32_t m_pick_component_hash;
         uint32_t* m_pick_target;
+        uint32_t m_pick_list_attribute_id;
+        uint32_t m_pick_list_index;
 
         std::vector<IObjectProxyPtr> m_proxies;
         std::vector<editor::Grabber> m_grabbers;
